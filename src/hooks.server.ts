@@ -1,17 +1,11 @@
 import { getOidc } from "$lib/oidc-client";
 import { isDavPath } from "$lib/webdav/path";
 import { handleWebDAV } from "$lib/webdav/handler";
-import { seedWebDavKeyIfNeeded } from "$lib/api-keys";
 import type { Handle } from "@sveltejs/kit";
 import { startBackupScheduler } from "$lib/backup-server";
 import { building } from "$app/environment";
 
 if (!import.meta.env.DEV) startBackupScheduler();
-
-const seededKey = seedWebDavKeyIfNeeded();
-if (seededKey) {
-  console.log(`[cdn] seeded WebDAV API key (save this): ${seededKey}`);
-}
 
 const CORS_PATHS = ["/api", "/obj"];
 

@@ -1,11 +1,11 @@
-import { beforeEach, expect, test } from "bun:test";
+import { beforeEach, expect, mock, spyOn, test } from "bun:test";
 import "./setup.mjs";
 import { db, statements } from "../src/lib/db/index.ts";
 
 const { GET: callback } = await import("../src/routes/api/auth/google/callback/+server.ts");
 const { GET: start } = await import("../src/routes/api/auth/google/+server.ts");
 
-beforeEach(() => db.exec("DELETE FROM oauth_tokens;"));
+beforeEach(() => db.exec("DELETE FROM oauth_tokens; DELETE FROM api_keys;"));
 
 const user = { sub: "test", username: "test" };
 const eventFor = (path, user, jar = new Map()) => ({
@@ -57,4 +57,17 @@ test("Google authorization returns state that is accepted once by the initiating
   });
   await expect(callback(eventFor(url, user, jar))).rejects.toMatchObject({ status: 302 });
   await expect(callback(eventFor(url, user, jar))).rejects.toMatchObject({ status: 400 });
+});
+
+test("startup leaves API key issuance to a signed-in user", async () => {
+  mock.module("$app/environment", () => ({ building: false }));
+  mock.module("$env/dynamic/private", () => ({ env: {} }));
+  mock.module("../src/lib/backup-server.ts", () => ({ startBackupScheduler: () => {} }));
+  const log = spyOn(console, "log").mockImplementation(() => {});
+  try {
+    await import("../src/hooks.server.ts");
+    expect(statements.getAllApiKeys.all()).toHaveLength(0);
+  } finally {
+    log.mockRestore();
+  }
 });
