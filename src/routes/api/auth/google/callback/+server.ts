@@ -1,8 +1,12 @@
 import { error, redirect } from "@sveltejs/kit";
 import type { RequestHandler } from "@sveltejs/kit";
+import { consumeGoogleOAuthState } from "$lib/google-oauth-state";
 import { statements } from "$lib/db";
 
-export const GET: RequestHandler = async ({ url }) => {
+export const GET: RequestHandler = async ({ url, locals, cookies }) => {
+  if (!locals.user) error(401, "Unauthorized");
+  consumeGoogleOAuthState(url.searchParams.get("state"), locals.user.sub, cookies);
+
   const code = url.searchParams.get("code");
   const err = url.searchParams.get("error");
 
@@ -64,9 +68,6 @@ export const GET: RequestHandler = async ({ url }) => {
       throw e;
     }
     const msg = e instanceof Error ? e.message : "OAuth exchange failed";
-    throw redirect(
-      302,
-      `/?backup_error=${encodeURIComponent(msg)}`
-    );
+    throw redirect(302, `/?backup_error=${encodeURIComponent(msg)}`);
   }
 };

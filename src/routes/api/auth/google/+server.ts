@@ -1,8 +1,9 @@
 import { error, redirect, json } from "@sveltejs/kit";
 import type { RequestHandler } from "@sveltejs/kit";
+import { googleAuthorizationUrl } from "$lib/google-oauth-state";
 import { statements } from "$lib/db";
 
-export const POST: RequestHandler = async ({ request, locals }) => {
+export const POST: RequestHandler = async ({ request, locals, cookies }) => {
   if (!locals.user) {
     throw error(401, "Unauthorized");
   }
@@ -32,20 +33,10 @@ export const POST: RequestHandler = async ({ request, locals }) => {
     folder_id || null
   );
 
-  const scope = "https://www.googleapis.com/auth/drive.file";
-  const authUrl =
-    `https://accounts.google.com/o/oauth2/v2/auth?` +
-    `client_id=${encodeURIComponent(client_id)}` +
-    `&redirect_uri=${encodeURIComponent(redirect_uri)}` +
-    `&response_type=code` +
-    `&scope=${encodeURIComponent(scope)}` +
-    `&access_type=offline` +
-    `&prompt=consent`;
-
-  return json({ url: authUrl });
+  return json({ url: googleAuthorizationUrl(client_id, redirect_uri, locals.user.sub, cookies) });
 };
 
-export const GET: RequestHandler = async ({ locals }) => {
+export const GET: RequestHandler = async ({ locals, cookies }) => {
   if (!locals.user) {
     throw error(401, "Unauthorized");
   }
@@ -55,15 +46,8 @@ export const GET: RequestHandler = async ({ locals }) => {
     throw error(400, "Google Drive Backup is not configured yet.");
   }
 
-  const scope = "https://www.googleapis.com/auth/drive.file";
-  const authUrl =
-    `https://accounts.google.com/o/oauth2/v2/auth?` +
-    `client_id=${encodeURIComponent(config.client_id)}` +
-    `&redirect_uri=${encodeURIComponent(config.redirect_uri)}` +
-    `&response_type=code` +
-    `&scope=${encodeURIComponent(scope)}` +
-    `&access_type=offline` +
-    `&prompt=consent`;
-
-  throw redirect(302, authUrl);
+  throw redirect(
+    302,
+    googleAuthorizationUrl(config.client_id, config.redirect_uri, locals.user.sub, cookies)
+  );
 };
