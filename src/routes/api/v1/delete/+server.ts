@@ -1,6 +1,6 @@
 import { json } from "@sveltejs/kit";
 import { extractApiKeyFromHeader, validateApiKeyAccess } from "$lib/api-keys";
-import { deleteObject } from "$lib/r2-server";
+import { deleteStoredFile } from "$lib/stored-file";
 import { statements } from "$lib/db";
 import type { RequestHandler } from "@sveltejs/kit";
 
@@ -25,8 +25,10 @@ export const DELETE: RequestHandler = async ({ request }) => {
   const file = statements.getFileByPath.get(key);
   if (!file) return json({ error: "File not found" }, { status: 404 });
 
-  await deleteObject(file.id, file.extension);
-  statements.deleteExpireTime.run(file.id);
-  statements.deleteFileByPath.run(key);
+  try {
+    await deleteStoredFile(file);
+  } catch {
+    return json({ error: "Failed to delete file" }, { status: 502 });
+  }
   return json({ success: true });
 };

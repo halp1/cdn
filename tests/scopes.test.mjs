@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from "bun:test";
+import { beforeEach, expect, spyOn, test } from "bun:test";
 import "./setup.mjs";
 import { createApiKey } from "../src/lib/api-keys.ts";
 import { db, statements } from "../src/lib/db/index.ts";
@@ -53,7 +53,13 @@ test("a bearer key scoped to a file can confirm that file", async () => {
     headers: { Authorization: `Bearer ${key}` },
     body: JSON.stringify({ fileKey: "team/note.txt" })
   });
-  expect((await confirm({ request })).status).toBe(200);
+  const { S3 } = await import("../src/lib/r2-server.ts");
+  const send = spyOn(S3, "send").mockResolvedValue({ ContentLength: 1 });
+  try {
+    expect((await confirm({ request })).status).toBe(200);
+  } finally {
+    send.mockRestore();
+  }
 });
 
 test("WebDAV COPY needs read permission on the source and write on the destination", async () => {
@@ -78,7 +84,6 @@ test("WebDAV MOVE needs delete permission on the source", async () => {
 });
 
 test("recursive browser deletion leaves similarly named and case-distinct folders intact", async () => {
-  const { spyOn } = await import("bun:test");
   const { S3 } = await import("../src/lib/r2-server.ts");
   const { deleteFolderCommand } = await import("../src/lib/api/r2.remote.ts");
   const send = spyOn(S3, "send").mockResolvedValue({});

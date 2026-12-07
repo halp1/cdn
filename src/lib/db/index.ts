@@ -211,6 +211,7 @@ export interface Statements {
   getAllFiles: Database.Statement<[], FileRecord>;
   getFolderSizeByPrefix: Database.Statement<[string], SumRow>;
   updateExpireTimeKey: Database.Statement<[string, string], void>;
+  updateFileMetadataById: Database.Statement<[number, string, string], void>;
   updateFilePrivate: Database.Statement<[number | null, string], void>;
 }
 
@@ -324,6 +325,9 @@ export const statements = {
   ),
   updateExpireTimeKey: db.prepare<[string, string], void>(
     "UPDATE expire_times SET object_key = ? WHERE object_key = ?"
+  ),
+  updateFileMetadataById: db.prepare<[number, string, string], void>(
+    "UPDATE files SET size = ?, content_type = ? WHERE id = ?"
   ),
   updateFilePrivate: db.prepare<[number | null, string], void>(
     "UPDATE files SET is_private = ? WHERE path = ?"

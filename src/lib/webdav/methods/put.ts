@@ -1,11 +1,20 @@
 import { PutObjectCommand } from "@aws-sdk/client-s3";
+import { Readable } from "node:stream";
+import type { ReadableStream } from "node:stream/web";
 import { S3, R2_BUCKET_NAME } from "../r2";
 import { statements } from "$lib/db";
+import { buildR2Key } from "$lib/r2-server";
 import { uploadSizeError } from "$lib/upload-limits";
+import { isRelativeObjectPath } from "$lib/object-path";
 import { sanitizeFilename } from "$lib/filename-utils";
 
 export const handlePut = async (logicalPath: string, request: Request): Promise<Response> => {
   if (!logicalPath) return new Response("Forbidden", { status: 403 });
+
+  const filename = logicalPath.split("/").pop() ?? "";
+  if (!isRelativeObjectPath(logicalPath) || sanitizeFilename(filename) !== filename) {
+    return new Response("Invalid file path", { status: 400 });
+  }
 
   const contentLengthHeader = request.headers.get("content-length");
   if (contentLengthHeader === null) {
@@ -16,46 +25,29 @@ export const handlePut = async (logicalPath: string, request: Request): Promise<
   const sizeError = uploadSizeError(contentLength);
   if (sizeError) return new Response("Invalid upload size", { status: sizeError });
 
-  const segments = logicalPath.split("/");
-  const rawFilename = segments.pop()!;
-  const filename = sanitizeFilename(rawFilename);
-  const parentPath = segments.join("/");
-  const finalPath = parentPath ? `${parentPath}/${filename}` : filename;
-
   const contentType = request.headers.get("content-type") || "application/octet-stream";
-  const ext = filename.includes(".") ? filename.split(".").pop()!.toLowerCase() : "";
+  const existing = statements.getFileByPath.get(logicalPath);
+  const dot = filename.lastIndexOf(".");
+  const extension = existing?.extension ?? (dot > 0 ? filename.slice(dot + 1).toLowerCase() : "");
+  const id = existing?.id ?? crypto.randomUUID();
 
-  const existing = statements.getFileByPath.get(finalPath);
-
-  let fileId: string;
-  if (existing) {
-    fileId = existing.id;
-  } else {
-    fileId = crypto.randomUUID();
-    statements.createFile.run(fileId, finalPath, ext, contentLength, contentType);
-  }
-
-  const r2Key = ext ? `${fileId}.${ext}` : fileId;
+  if (!existing) statements.createFile.run(id, logicalPath, extension, contentLength, contentType);
 
   try {
     await S3.send(
       new PutObjectCommand({
         Bucket: R2_BUCKET_NAME,
-        Key: r2Key,
-        Body: request.body as ReadableStream,
+        Key: buildR2Key(id, extension),
+        Body: request.body ? Readable.fromWeb(request.body as ReadableStream) : undefined,
         ContentLength: contentLength,
         ContentType: contentType
       })
     );
   } catch {
-    if (!existing) {
-      statements.deleteFileByPath.run(finalPath);
-    }
+    if (!existing) statements.deleteFileById.run(id);
     return new Response("Failed to upload to storage", { status: 502 });
   }
 
-  if (existing) {
-    return new Response(null, { status: 204 });
-  }
-  return new Response(null, { status: 201 });
+  if (existing) statements.updateFileMetadataById.run(contentLength, contentType, id);
+  return new Response(null, { status: existing ? 204 : 201 });
 };

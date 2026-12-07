@@ -2,13 +2,7 @@ import { GetObjectCommand, type GetObjectCommandOutput } from "@aws-sdk/client-s
 import { R2_BUCKET_NAME } from "$env/static/private";
 import type { FileRecord } from "$lib/db/types";
 import { contentDisposition, safeInlineType } from "$lib/download-headers";
-import { buildR2Key, getObjectMetadata, S3 } from "$lib/r2-server";
-
-const storageStatus = (failure: unknown): number | undefined => {
-  if (typeof failure === "object" && failure && "$metadata" in failure) {
-    return (failure.$metadata as { httpStatusCode?: number } | undefined)?.httpStatusCode;
-  }
-};
+import { buildR2Key, getObjectMetadata, getStorageStatus, S3 } from "$lib/r2-server";
 
 export const serveObject = async (file: FileRecord, request: Request): Promise<Response> => {
   const headOnly = request.method === "HEAD";
@@ -41,7 +35,7 @@ export const serveObject = async (file: FileRecord, request: Request): Promise<R
           })
         );
   } catch (failure) {
-    const status = storageStatus(failure);
+    const status = getStorageStatus(failure);
     if (range && status === 416) {
       try {
         const { ContentLength } = await metadata();

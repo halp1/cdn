@@ -92,6 +92,12 @@ export const generateDownloadUrl = async (
     { expiresIn: 3600 }
   );
 
+export const getStorageStatus = (failure: unknown): number | undefined => {
+  if (typeof failure === "object" && failure && "$metadata" in failure) {
+    return (failure.$metadata as { httpStatusCode?: number } | undefined)?.httpStatusCode;
+  }
+};
+
 export const getObjectMetadata = (id: string, extension: string) =>
   S3.send(new HeadObjectCommand({ Bucket: R2_BUCKET_NAME, Key: buildR2Key(id, extension) }));
 

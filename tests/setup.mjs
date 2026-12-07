@@ -25,10 +25,16 @@ mock.module("$app/server", () => ({
   getRequestEvent: () => requestEvent
 }));
 
+await import("../src/lib/db/index.ts");
+process.chdir(originalCwd);
+const { S3 } = await import("../src/lib/r2-server.ts");
+S3.config.requestHandler.handle = async () => {
+  throw new Error("Storage network access is disabled in tests");
+};
+
 process.on("exit", () => {
   database.close();
   delete globalThis.__db;
-  process.chdir(originalCwd);
   rmdirSync(join(sandbox, "data"));
   rmdirSync(sandbox);
 });

@@ -141,3 +141,65 @@ test("browser confirmation publishes only an uploaded replacement and preserves 
     send.mockRestore();
   }
 });
+
+test("WebDAV updates the original storage key and metadata after a rename", async () => {
+  statements.createFile.run("original", "renamed.txt", "bin", 10, "application/octet-stream");
+  const send = spyOn(S3, "send").mockResolvedValue({});
+  try {
+    const request = new Request("http://localhost/webdav/renamed.txt", {
+      method: "PUT",
+      headers: { "Content-Length": "3", "Content-Type": "text/plain" },
+      body: "new"
+    });
+    expect((await handlePut("renamed.txt", request)).status).toBe(204);
+    expect(send.mock.calls[0][0].input.Key).toBe("original.bin");
+    expect(statements.getFileByPath.get("renamed.txt")).toMatchObject({
+      id: "original",
+      extension: "bin",
+      size: 3,
+      content_type: "text/plain"
+    });
+  } finally {
+    send.mockRestore();
+  }
+});
+
+test("WebDAV PUT refuses invalid filename segments before writing an alias", async () => {
+  const { handleWebDAV } = await import("../src/lib/webdav/handler.ts");
+  const send = spyOn(S3, "send").mockResolvedValue({});
+  try {
+    const url = new URL("http://localhost/webdav/quarter%3A1.txt");
+    const request = new Request(url, {
+      method: "PUT",
+      headers: {
+        Authorization: `Basic ${Buffer.from(`user:${uploadKey()}`).toString("base64")}`,
+        "Content-Length": "1"
+      },
+      body: "x"
+    });
+    expect((await handleWebDAV(request, url)).status).toBe(400);
+    expect(send).not.toHaveBeenCalled();
+    expect(statements.getAllFiles.all()).toEqual([]);
+  } finally {
+    send.mockRestore();
+  }
+});
+
+test("bearer confirmation checks that the expected object exists", async () => {
+  const { POST: confirm } = await import("../src/routes/api/v1/upload/confirm/+server.ts");
+  const key = uploadKey();
+  statements.createFile.run("pending", "docs/note.txt", "txt", 1, "text/plain");
+  const request = new Request("http://localhost/api/v1/upload/confirm", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}` },
+    body: JSON.stringify({ fileKey: "docs/note.txt" })
+  });
+  const send = spyOn(S3, "send").mockRejectedValue(
+    Object.assign(new Error("missing"), { $metadata: { httpStatusCode: 404 } })
+  );
+  try {
+    expect((await confirm({ request })).status).toBe(409);
+  } finally {
+    send.mockRestore();
+  }
+});

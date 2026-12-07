@@ -11,6 +11,7 @@ import {
 import type { R2Object } from "$lib/r2-server";
 import { db, statements, isPathPrivate } from "$lib/db";
 import { isRelativeObjectPath } from "$lib/object-path";
+import { deleteStoredFile } from "$lib/stored-file";
 import { uploadSizeError } from "$lib/upload-limits";
 import { sanitizeFilename } from "$lib/filename-utils";
 
@@ -213,9 +214,7 @@ export const deleteObjectCommand = command(v.object({ path: v.string() }), async
 
   const file = statements.getFileByPath.get(path);
   if (!file) error(404, "File not found");
-  await deleteObject(file.id, file.extension);
-  statements.deleteExpireTime.run(file.id);
-  statements.deleteFileByPath.run(path);
+  await deleteStoredFile(file);
   return { success: true };
 });
 
@@ -278,9 +277,7 @@ export const deleteFolderCommand = command(v.object({ path: v.string() }), async
 
   const filesInFolder = statements.getFilesInFolder.all(normalizedPath);
   for (const file of filesInFolder) {
-    await deleteObject(file.id, file.extension);
-    statements.deleteExpireTime.run(file.id);
-    statements.deleteFileById.run(file.id);
+    await deleteStoredFile(file);
   }
   const subFolders = statements.getFoldersByPrefix.all(normalizedPath);
   for (const sub of subFolders) {
