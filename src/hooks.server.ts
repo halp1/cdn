@@ -18,6 +18,10 @@ const addCors = (response: Response) => {
   response.headers.set("Access-Control-Allow-Origin", "*");
   response.headers.set("Access-Control-Allow-Methods", "*");
   response.headers.set("Access-Control-Allow-Headers", "*");
+  response.headers.set(
+    "Access-Control-Expose-Headers",
+    "Accept-Ranges, Content-Range, Content-Disposition, ETag"
+  );
   return response;
 };
 

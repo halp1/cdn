@@ -64,10 +64,8 @@ export const handleWebDAV = async (request: Request, url: URL): Promise<Response
       response = handlePropfind(logicalPath, request.headers.get("depth"));
       break;
     case "GET":
-      response = await handleGet(logicalPath, false);
-      break;
     case "HEAD":
-      response = await handleGet(logicalPath, true);
+      response = await handleGet(logicalPath, request);
       break;
     case "PUT":
       response = await handlePut(logicalPath, request);

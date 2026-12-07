@@ -1,0 +1,175 @@
+import { beforeEach, expect, spyOn, test } from "bun:test";
+import "./setup.mjs";
+import { createApiKey } from "../src/lib/api-keys.ts";
+import { db, statements } from "../src/lib/db/index.ts";
+
+const { S3 } = await import("../src/lib/r2-server.ts");
+const { handleWebDAV } = await import("../src/lib/webdav/handler.ts");
+const { GET: getObject } = await import("../src/routes/obj/[...path]/+server.ts");
+
+beforeEach(() => db.exec("DELETE FROM api_keys; DELETE FROM files; DELETE FROM folders;"));
+
+const publicFile = (path, user = null, headers = {}) =>
+  getObject({
+    params: { path },
+    locals: { user },
+    setHeaders: () => {},
+    request: new Request("http://localhost/obj/" + encodeURIComponent(path), { headers })
+  });
+
+const davFile = (method, headers = {}) => {
+  const { key } = createApiKey({ name: "dav", permissions: ["read"], scopedPaths: ["/"] });
+  const url = new URL("http://localhost/webdav/sample.txt");
+  const request = new Request(url, {
+    method,
+    headers: { ...headers, Authorization: `Basic ${Buffer.from(`user:${key}`).toString("base64")}` }
+  });
+  return handleWebDAV(request, url);
+};
+
+const objectBody = (text) => ({ transformToWebStream: () => new Response(text).body });
+
+test("public URLs force HTML and SVG into inert downloads, even with a .txt name", async () => {
+  const send = spyOn(S3, "send").mockResolvedValue({
+    ContentLength: 12,
+    Body: objectBody("<p>hello</p>")
+  });
+  try {
+    for (const [index, type] of ["text/html; charset=utf-8", "image/svg+xml"].entries()) {
+      const id = `object-${index}`;
+      const name = `${id}.txt`;
+      statements.createFile.run(id, name, "txt", 12, type);
+      const response = await publicFile(name);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(response.headers.get("content-type")).toBe("application/octet-stream");
+      expect(response.headers.get("content-disposition")).toStartWith("attachment");
+      expect(await response.text()).toBe("<p>hello</p>");
+    }
+    send.mockResolvedValueOnce({
+      ContentType: "image/png",
+      ContentLength: 1,
+      Body: objectBody("x")
+    });
+    statements.createFile.run("image", "sample.png", "png", 1, "image/png");
+    const image = await publicFile("sample.png");
+    expect(image.headers.get("content-type")).toBe("image/png");
+    expect(image.headers.get("content-disposition")).toStartWith("inline");
+    await image.body.cancel();
+  } finally {
+    send.mockRestore();
+  }
+});
+
+test("public routes accept a percent sign that SvelteKit already decoded", async () => {
+  statements.createFile.run("percent", "100%.txt", "txt", 1, "text/plain");
+  const send = spyOn(S3, "send").mockResolvedValue({ ContentLength: 1, Body: objectBody("x") });
+  try {
+    expect(await (await publicFile("100%.txt")).text()).toBe("x");
+  } finally {
+    send.mockRestore();
+  }
+});
+
+test("private downloads require a session and prohibit shared caching", async () => {
+  statements.createFile.run("sample", "sample.txt", "txt", 1, "text/plain");
+  statements.updateFilePrivate.run(1, "sample.txt");
+  const send = spyOn(S3, "send").mockResolvedValue({ ContentLength: 1, Body: objectBody("x") });
+  try {
+    await expect(publicFile("sample.txt")).rejects.toMatchObject({ status: 404 });
+    expect(send).not.toHaveBeenCalled();
+    const response = await publicFile("sample.txt", { sub: "test", username: "test" });
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(await response.text()).toBe("x");
+  } finally {
+    send.mockRestore();
+  }
+});
+
+test("WebDAV sends uploaded HTML as an inert attachment", async () => {
+  statements.createFile.run("sample", "sample.txt", "txt", 12, "text/html");
+  const send = spyOn(S3, "send").mockResolvedValue({
+    ContentType: "text/html",
+    ContentLength: 12,
+    Body: objectBody("<p>hello</p>")
+  });
+  try {
+    const response = await davFile("GET");
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(response.headers.get("content-type")).toBe("application/octet-stream");
+    expect(response.headers.get("content-disposition")).toStartWith("attachment");
+    expect(await response.text()).toBe("<p>hello</p>");
+  } finally {
+    send.mockRestore();
+  }
+});
+
+test("WebDAV range responses use the actual R2 range and length", async () => {
+  statements.createFile.run("sample", "sample.txt", "txt", 999, "text/plain");
+  const send = spyOn(S3, "send").mockImplementation(async (command) => {
+    if (command.input.Range === "bytes=1-2") {
+      return { ContentRange: "bytes 1-2/5", ContentLength: 2, Body: objectBody("el") };
+    }
+    return { ContentLength: 5, Body: objectBody("hello") };
+  });
+  try {
+    const response = await davFile("GET", { Range: "bytes=1-2" });
+    expect(response.status).toBe(206);
+    expect(response.headers.get("content-range")).toBe("bytes 1-2/5");
+    expect(response.headers.get("content-length")).toBe("2");
+    expect(await response.text()).toBe("el");
+
+    const full = await davFile("GET", { Range: "bytes=1-2,3-4" });
+    expect(full.status).toBe(200);
+    expect(full.headers.get("content-length")).toBe("5");
+    expect(await full.text()).toBe("hello");
+  } finally {
+    send.mockRestore();
+  }
+});
+
+test("WebDAV HEAD reads storage metadata without opening an object body", async () => {
+  statements.createFile.run("sample", "sample.txt", "txt", 999, "text/plain");
+  const send = spyOn(S3, "send").mockResolvedValue({ ContentLength: 5, ETag: '"storage-tag"' });
+  try {
+    const response = await davFile("HEAD", { Range: "bytes=1-2" });
+    expect(send.mock.calls[0][0].constructor.name).toBe("HeadObjectCommand");
+    expect(response.headers.get("content-length")).toBe("5");
+    expect(response.headers.get("etag")).toBe('"storage-tag"');
+    expect(response.body).toBeNull();
+  } finally {
+    send.mockRestore();
+  }
+});
+
+test("WebDAV returns 416 and the actual object length for an unsatisfiable range", async () => {
+  statements.createFile.run("sample", "sample.txt", "txt", 999, "text/plain");
+  const send = spyOn(S3, "send").mockImplementation(async (command) => {
+    if (command.input.Range) {
+      throw Object.assign(new Error("range"), {
+        name: "InvalidRange",
+        $metadata: { httpStatusCode: 416 }
+      });
+    }
+    return { ContentLength: 5 };
+  });
+  try {
+    const response = await davFile("GET", { Range: "bytes=9-" });
+    expect(response.status).toBe(416);
+    expect(response.headers.get("content-range")).toBe("bytes */5");
+  } finally {
+    send.mockRestore();
+  }
+});
+
+test("the bearer download API signs an attachment with a safe content type", async () => {
+  const { GET } = await import("../src/routes/api/v1/download/+server.ts");
+  statements.createFile.run("sample", "sample.html", "html", 1, "text/html");
+  const { key } = createApiKey({ name: "download", permissions: ["read"], scopedPaths: ["/"] });
+  const url = new URL("http://localhost/api/v1/download?key=sample.html");
+  const request = new Request(url, { headers: { Authorization: `Bearer ${key}` } });
+  const response = await GET({ url, request });
+  const signed = new URL((await response.json()).downloadUrl);
+  expect(signed.searchParams.get("response-content-type")).toBe("application/octet-stream");
+  expect(signed.searchParams.get("response-content-disposition")).toStartWith("attachment");
+});

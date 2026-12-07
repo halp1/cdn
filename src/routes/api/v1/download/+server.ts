@@ -17,6 +17,10 @@ export const GET: RequestHandler = async ({ request, url }) => {
   const file = statements.getFileByPath.get(key);
   if (!file) return json({ error: "File not found" }, { status: 404 });
 
-  const downloadUrl = await generateDownloadUrl(file.id, file.extension);
+  const downloadUrl = await generateDownloadUrl(
+    file.id,
+    file.extension,
+    key.split("/").pop() || "download"
+  );
   return json({ success: true, downloadUrl });
 };

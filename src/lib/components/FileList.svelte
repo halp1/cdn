@@ -639,7 +639,7 @@
                 </div>
               {:else if isImage(obj.key)}
                 <img
-                  src="/obj/{obj.key}"
+                  src="/obj/{encodeURIComponent(obj.key)}"
                   alt={obj.key.split("/").pop()}
                   class="h-full w-full object-cover transition-transform group-hover:scale-102"
                   loading="lazy"

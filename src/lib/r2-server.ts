@@ -1,3 +1,4 @@
+import { contentDisposition } from "$lib/download-headers";
 import {
   S3Client,
   ListObjectsV2Command,
@@ -77,19 +78,16 @@ export const generateUploadUrl = async (
 export const generateDownloadUrl = async (
   id: string,
   extension: string,
-  filename?: string,
-  attachment: boolean = false
+  filename: string
 ): Promise<string> =>
   getSignedUrl(
     S3,
     new GetObjectCommand({
       Bucket: R2_BUCKET_NAME,
       Key: buildR2Key(id, extension),
-      ...(filename
-        ? {
-            ResponseContentDisposition: `${attachment ? "attachment" : "inline"}; filename="${filename}"`
-          }
-        : {})
+      ResponseContentDisposition: contentDisposition("attachment", filename),
+      ResponseContentType: "application/octet-stream",
+      ResponseCacheControl: "private, no-store"
     }),
     { expiresIn: 3600 }
   );

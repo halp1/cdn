@@ -56,7 +56,7 @@
     return "binary";
   };
 
-  const publicUrl = $derived(obj ? `/obj/${obj.key}` : "");
+  const publicUrl = $derived(obj ? `/obj/${encodeURIComponent(obj.key)}` : "");
   const fileType = $derived(obj ? getType(obj.key) : "binary");
 
   $effect(() => {
@@ -75,7 +75,7 @@
       const ctrl = new AbortController();
       abortController = ctrl;
 
-      fetch(`/obj/${obj.key}`, { signal: ctrl.signal })
+      fetch(publicUrl, { signal: ctrl.signal })
         .then((r) => r.text())
         .then((t) => {
           textContent = t;
