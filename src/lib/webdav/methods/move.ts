@@ -24,7 +24,7 @@ export const handleMove = (logicalPath: string, request: Request): Response => {
     return new Response(null, { status: destFile ? 204 : 201 });
   }
 
-  const folders = statements.getFoldersByPrefix.all(logicalPath + "%") as Folder[];
+  const folders = statements.getFoldersByPrefix.all(logicalPath) as Folder[];
   const exactFolder = folders.find((f) => f.path === logicalPath);
   if (!exactFolder) return new Response("Not Found", { status: 404 });
 

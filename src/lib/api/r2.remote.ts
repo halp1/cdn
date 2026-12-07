@@ -23,9 +23,8 @@ export const listObjectsQuery = query(
     const { locals } = getRequestEvent();
     if (!locals.user) error(401, "Unauthorized");
 
-    const pattern = prefix ? `${prefix}%` : "%";
     const files = statements.getFilesInFolder.all(prefix);
-    const dbFolders = statements.getFoldersByPrefix.all(pattern);
+    const dbFolders = statements.getFoldersByPrefix.all(prefix);
 
     const fileObjects: R2Object[] = files
       .filter((f) => {
@@ -179,8 +178,7 @@ export const moveFolderCommand = command(
 
     statements.moveFilesInFolder.run(destPrefix, sourcePrefix, sourcePrefix);
 
-    const pattern = sourcePrefix + "%";
-    const folders = statements.getFoldersByPrefix.all(pattern);
+    const folders = statements.getFoldersByPrefix.all(sourcePrefix);
     for (const folder of folders) {
       const relativePath = folder.path.slice(sourcePrefix.length);
       const newPath = destPrefix + relativePath;
@@ -224,8 +222,7 @@ export const deleteFolderCommand = command(v.object({ path: v.string() }), async
     statements.deleteExpireTime.run(file.id);
     statements.deleteFileById.run(file.id);
   }
-  const pattern = normalizedPath + "%";
-  const subFolders = statements.getFoldersByPrefix.all(pattern);
+  const subFolders = statements.getFoldersByPrefix.all(normalizedPath);
   for (const sub of subFolders) {
     statements.deleteFolder.run(sub.path);
   }
@@ -238,8 +235,7 @@ export const getVirtualFolders = query(
   async ({ prefix }) => {
     const { locals } = getRequestEvent();
     if (!locals.user) error(401, "Unauthorized");
-    const pattern = prefix ? `${prefix}%` : "%";
-    const folders = statements.getFoldersByPrefix.all(pattern);
+    const folders = statements.getFoldersByPrefix.all(prefix);
     return { folders };
   }
 );

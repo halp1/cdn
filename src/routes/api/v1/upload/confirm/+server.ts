@@ -18,8 +18,7 @@ export const POST: RequestHandler = async ({ request }) => {
   const { fileKey } = body as Record<string, unknown>;
   if (typeof fileKey !== "string") return json({ error: "fileKey is required" }, { status: 400 });
 
-  const pathPart = "/" + fileKey.split("/").slice(0, -1).join("/");
-  const validation = validateApiKeyAccess(apiKey, "write", pathPart);
+  const validation = validateApiKeyAccess(apiKey, "write", fileKey);
   if (!validation.valid) return json({ error: validation.error }, { status: 403 });
 
   const file = statements.getFileByPath.get(fileKey);

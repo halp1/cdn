@@ -133,7 +133,19 @@ export { db };
 
 export interface Statements {
   getOAuthToken: Database.Statement<[string], OAuthToken | undefined>;
-  setOAuthToken: Database.Statement<[string, string, string | null, number | null, string | null, string | null, string | null, string | null], void>;
+  setOAuthToken: Database.Statement<
+    [
+      string,
+      string,
+      string | null,
+      number | null,
+      string | null,
+      string | null,
+      string | null,
+      string | null
+    ],
+    void
+  >;
   deleteOAuthToken: Database.Statement<[string], void>;
   createBackup: Database.Statement<[number, string, string | null, string | null], void>;
   getLastBackup: Database.Statement<[], BackupRow | undefined>;
@@ -182,7 +194,19 @@ export interface Statements {
 
 export const statements = {
   getOAuthToken: db.prepare<[string], OAuthToken>("SELECT * FROM oauth_tokens WHERE provider = ?"),
-  setOAuthToken: db.prepare<[string, string, string | null, number | null, string | null, string | null, string | null, string | null], void>(
+  setOAuthToken: db.prepare<
+    [
+      string,
+      string,
+      string | null,
+      number | null,
+      string | null,
+      string | null,
+      string | null,
+      string | null
+    ],
+    void
+  >(
     "INSERT OR REPLACE INTO oauth_tokens (provider, access_token, refresh_token, expires_at, client_id, client_secret, redirect_uri, folder_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
   ),
   deleteOAuthToken: db.prepare<[string], void>("DELETE FROM oauth_tokens WHERE provider = ?"),
@@ -195,7 +219,7 @@ export const statements = {
   createFolder: db.prepare<[string], void>("INSERT OR IGNORE INTO folders (path) VALUES (?)"),
   deleteFolder: db.prepare<[string], void>("DELETE FROM folders WHERE path = ?"),
   getFoldersByPrefix: db.prepare<[string], Folder>(
-    "SELECT * FROM folders WHERE path LIKE ? ORDER BY path"
+    "SELECT * FROM folders WHERE instr(path, ?) = 1 ORDER BY path"
   ),
   getAllFolders: db.prepare<[], Folder>("SELECT * FROM folders ORDER BY path"),
   folderExists: db.prepare<[string], CountRow>(
@@ -256,14 +280,14 @@ export const statements = {
   deleteFileById: db.prepare<[string], void>("DELETE FROM files WHERE id = ?"),
   moveFile: db.prepare<[string, string], void>("UPDATE files SET path = ? WHERE path = ?"),
   moveFilesInFolder: db.prepare<[string, string, string], void>(
-    "UPDATE files SET path = ? || substr(path, length(?) + 1) WHERE path LIKE ? || '%'"
+    "UPDATE files SET path = ? || substr(path, length(?) + 1) WHERE instr(path, ?) = 1"
   ),
   getFilesInFolder: db.prepare<[string], FileRecord>(
-    "SELECT * FROM files WHERE path LIKE ? || '%' ORDER BY path"
+    "SELECT * FROM files WHERE instr(path, ?) = 1 ORDER BY path"
   ),
   getAllFiles: db.prepare<[], FileRecord>("SELECT * FROM files ORDER BY path"),
   getFolderSizeByPrefix: db.prepare<[string], SumRow>(
-    "SELECT COALESCE(SUM(size), 0) as size FROM files WHERE path LIKE ? || '%'"
+    "SELECT COALESCE(SUM(size), 0) as size FROM files WHERE instr(path, ?) = 1"
   ),
   updateExpireTimeKey: db.prepare<[string, string], void>(
     "UPDATE expire_times SET object_key = ? WHERE object_key = ?"

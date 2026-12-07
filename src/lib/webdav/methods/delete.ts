@@ -19,7 +19,7 @@ export const handleDelete = async (logicalPath: string): Promise<Response> => {
     return new Response(null, { status: 204 });
   }
 
-  const folders = statements.getFoldersByPrefix.all(logicalPath + "%") as Folder[];
+  const folders = statements.getFoldersByPrefix.all(logicalPath) as Folder[];
   const exactFolder = folders.find((f) => f.path === logicalPath);
   if (!exactFolder) return new Response("Not Found", { status: 404 });
 

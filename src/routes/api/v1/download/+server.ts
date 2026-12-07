@@ -11,8 +11,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
   const key = url.searchParams.get("key");
   if (!key) return json({ error: "key is required" }, { status: 400 });
 
-  const pathPart = "/" + key.split("/").slice(0, -1).join("/");
-  const validation = validateApiKeyAccess(apiKey, "read", pathPart);
+  const validation = validateApiKeyAccess(apiKey, "read", key);
   if (!validation.valid) return json({ error: validation.error }, { status: 403 });
 
   const file = statements.getFileByPath.get(key);

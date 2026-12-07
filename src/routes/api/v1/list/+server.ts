@@ -1,5 +1,6 @@
 import { json } from "@sveltejs/kit";
 import { extractApiKeyFromHeader, validateApiKeyAccess } from "$lib/api-keys";
+import { directoryPrefix } from "$lib/object-path";
 import { statements } from "$lib/db";
 import type { RequestHandler } from "@sveltejs/kit";
 
@@ -10,7 +11,8 @@ export const GET: RequestHandler = async ({ request, url }) => {
   const path = url.searchParams.get("path") ?? "";
   const limit = Math.min(parseInt(url.searchParams.get("limit") ?? "100"), 1000);
 
-  const normalizedPath = path === "/" ? "" : path.replace(/^\//, "");
+  const normalizedPath = directoryPrefix(path);
+  if (normalizedPath === null) return json({ error: "Invalid directory path" }, { status: 400 });
   const validation = validateApiKeyAccess(apiKey, "list", normalizedPath || "/");
   if (!validation.valid) return json({ error: validation.error }, { status: 403 });
 

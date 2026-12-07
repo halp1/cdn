@@ -95,7 +95,7 @@ export const handlePropfind = (logicalPath: string, depthHeader: string | null):
     return xmlWithStatus(buildMultiStatus(responses), 207);
   }
 
-  const folders = statements.getFoldersByPrefix.all(logicalPath + "%") as Folder[];
+  const folders = statements.getFoldersByPrefix.all(logicalPath) as Folder[];
   const exactFolder = folders.find((f) => f.path === logicalPath);
 
   const allFilesForFolder = statements.getAllFiles.all() as FileRecord[];

@@ -30,15 +30,15 @@ const permissionsFor = (method: string): ApiKeyPermission[] => {
   switch (method) {
     case "GET":
     case "HEAD":
+    case "COPY":
       return ["read"];
     case "PROPFIND":
       return ["list", "read"];
     case "DELETE":
+    case "MOVE":
       return ["delete"];
     case "PUT":
     case "MKCOL":
-    case "COPY":
-    case "MOVE":
     case "LOCK":
     case "UNLOCK":
     case "PROPPATCH":

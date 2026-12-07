@@ -54,7 +54,7 @@ export const handleCopy = async (logicalPath: string, request: Request): Promise
     return new Response(null, { status: existing ? 204 : 201 });
   }
 
-  const folders = statements.getFoldersByPrefix.all(logicalPath + "%") as Folder[];
+  const folders = statements.getFoldersByPrefix.all(logicalPath) as Folder[];
   const exactFolder = folders.find((f) => f.path === logicalPath);
   if (!exactFolder) return new Response("Not Found", { status: 404 });
 

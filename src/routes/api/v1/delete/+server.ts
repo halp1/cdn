@@ -19,8 +19,7 @@ export const DELETE: RequestHandler = async ({ request }) => {
   const { key } = body as Record<string, unknown>;
   if (typeof key !== "string") return json({ error: "key is required" }, { status: 400 });
 
-  const pathPart = "/" + key.split("/").slice(0, -1).join("/");
-  const validation = validateApiKeyAccess(apiKey, "delete", pathPart);
+  const validation = validateApiKeyAccess(apiKey, "delete", key);
   if (!validation.valid) return json({ error: validation.error }, { status: 403 });
 
   const file = statements.getFileByPath.get(key);
