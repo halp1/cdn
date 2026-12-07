@@ -217,3 +217,19 @@ test("an anonymous upload URL signs a create-only condition", async () => {
   expect(signed.get("X-Amz-SignedHeaders").split(";")).toContain("if-none-match");
   expect(signed.get("X-Amz-SignedHeaders").split(";")).toContain("content-length");
 });
+
+test("an invalid percent character in an already decoded upload token returns 404", async () => {
+  const { load } = await import("../src/routes/(public)/upload/[token]/+page.server.ts");
+  await expect(load({ params: { token: "missing%" } })).rejects.toMatchObject({ status: 404 });
+});
+
+test("a new upload link rejects a fractional quota before persisting it", async () => {
+  const { createUploadLink } = await import("../src/lib/api/upload-links.remote.ts");
+  const result = await createUploadLink({
+    upload_path: "inbox",
+    max_uploads: 1.5,
+    expires_in_hours: 1
+  }).catch((error) => error);
+  expect(statements.getAllOneTimeLinks.all()).toHaveLength(0);
+  expect(result.status).toBe(400);
+});

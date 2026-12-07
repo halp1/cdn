@@ -132,3 +132,12 @@ test("WebDAV destinations must resolve to the same origin and route namespace", 
   expect(parseDestinationHeader("https://example.invalid/webdav/note.txt", origin)).toBeNull();
   expect(stripDavPrefix("/webdav-backup/note.txt")).toBe("/webdav-backup/note.txt");
 });
+
+test("list rejects negative limits instead of returning almost every object", async () => {
+  const { key } = createApiKey({ name: "list", permissions: ["list"], scopedPaths: ["/"] });
+  statements.createFile.run("one", "one.txt", "txt", 1, "text/plain");
+  statements.createFile.run("two", "two.txt", "txt", 1, "text/plain");
+  const url = new URL("http://localhost/api/v1/list?limit=-1");
+  const request = new Request(url, { headers: { Authorization: `Bearer ${key}` } });
+  expect((await list({ request, url })).status).toBe(400);
+});

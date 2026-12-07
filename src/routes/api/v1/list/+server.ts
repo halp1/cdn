@@ -9,7 +9,9 @@ export const GET: RequestHandler = async ({ request, url }) => {
   if (!apiKey) return json({ error: "API key required" }, { status: 401 });
 
   const path = url.searchParams.get("path") ?? "";
-  const limit = Math.min(parseInt(url.searchParams.get("limit") ?? "100"), 1000);
+  const limitParam = url.searchParams.get("limit") ?? "100";
+  if (!/^\d+$/.test(limitParam)) return json({ error: "Invalid limit" }, { status: 400 });
+  const limit = Math.min(Number(limitParam), 1000);
 
   const normalizedPath = directoryPrefix(path);
   if (normalizedPath === null) return json({ error: "Invalid directory path" }, { status: 400 });

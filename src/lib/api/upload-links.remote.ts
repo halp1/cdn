@@ -19,7 +19,9 @@ export const createUploadLink = command(
   async ({ upload_path, expires_in_hours, max_uploads }) => {
     const { locals } = getRequestEvent();
     if (!locals.user) error(401, "Unauthorized");
-    if (max_uploads < 1 || max_uploads > 100) error(400, "Max uploads must be 1–100");
+    if (!Number.isInteger(max_uploads) || max_uploads < 1 || max_uploads > 100) {
+      error(400, "Max uploads must be a whole number from 1 to 100");
+    }
 
     const expiresAt = Math.floor(Date.now() / 1000) + expires_in_hours * 3600;
     const token = crypto.randomUUID();
