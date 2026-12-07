@@ -64,3 +64,21 @@ test("a delete in flight does not unlink a replacement at the same path", async 
     send.mockRestore();
   }
 });
+
+test("a failed WebDAV COPY retains the destination and its privacy setting", async () => {
+  const { handleCopy } = await import("../src/lib/webdav/methods/copy.ts");
+  statements.createFile.run("source", "source.txt", "txt", 1, "text/plain");
+  statements.createFile.run("dest", "dest.txt", "txt", 1, "text/plain");
+  statements.updateFilePrivate.run(1, "dest.txt");
+  const request = new Request("http://localhost/webdav/source.txt", {
+    method: "COPY",
+    headers: { Destination: "/webdav/dest.txt" }
+  });
+  const send = spyOn(S3, "send").mockRejectedValue(new Error("storage"));
+  try {
+    expect((await handleCopy("source.txt", request)).status).toBe(502);
+    expect(statements.getFileByPath.get("dest.txt")).toMatchObject({ id: "dest", is_private: 1 });
+  } finally {
+    send.mockRestore();
+  }
+});

@@ -10,7 +10,7 @@ import {
 } from "$lib/r2-server";
 import type { R2Object } from "$lib/r2-server";
 import { db, statements, isPathPrivate } from "$lib/db";
-import { isRelativeObjectPath } from "$lib/object-path";
+import { directoryPrefix, isRelativeObjectPath } from "$lib/object-path";
 import { deleteStoredFile } from "$lib/stored-file";
 import { uploadSizeError } from "$lib/upload-limits";
 import { sanitizeFilename } from "$lib/filename-utils";
@@ -235,15 +235,26 @@ export const moveFolderCommand = command(
     const { locals } = getRequestEvent();
     if (!locals.user) error(401, "Unauthorized");
 
-    statements.moveFilesInFolder.run(destPrefix, sourcePrefix, sourcePrefix);
-
-    const folders = statements.getFoldersByPrefix.all(sourcePrefix);
-    for (const folder of folders) {
-      const relativePath = folder.path.slice(sourcePrefix.length);
-      const newPath = destPrefix + relativePath;
-      statements.deleteFolder.run(folder.path);
-      statements.createFolder.run(newPath);
+    const source = directoryPrefix(sourcePrefix);
+    const destination = directoryPrefix(destPrefix);
+    if (!source || !destination || destination.startsWith(source)) {
+      error(400, "Invalid folder move");
     }
+
+    db.transaction(() => {
+      const folders = statements.getFoldersByPrefix.all(source);
+      if (
+        folders.some((folder) =>
+          statements.getFolderByPath.get(destination + folder.path.slice(source.length))
+        )
+      ) {
+        error(409, "A destination folder already exists");
+      }
+      statements.moveFilesInFolder.run(destination, source, source);
+      for (const folder of folders) {
+        statements.moveFolderPath.run(destination + folder.path.slice(source.length), folder.path);
+      }
+    }).immediate();
     return { success: true };
   }
 );

@@ -106,3 +106,20 @@ test("recursive browser deletion leaves similarly named and case-distinct folder
     send.mockRestore();
   }
 });
+
+test("moving a private folder preserves its privacy and metadata", async () => {
+  const { isPathPrivate } = await import("../src/lib/db/index.ts");
+  const { moveFolderCommand } = await import("../src/lib/api/r2.remote.ts");
+  statements.createFolder.run("private/");
+  statements.updateFolderPrivate.run(1, "private/");
+  statements.createFolder.run("private/child/");
+  statements.updateFolderPrivate.run(0, "private/child/");
+  statements.createFile.run("one", "private/notes.txt", "txt", 1, "text/plain");
+  statements.createFile.run("two", "private/child/notes.txt", "txt", 1, "text/plain");
+
+  await moveFolderCommand({ sourcePrefix: "private/", destPrefix: "moved/" });
+  expect(statements.getFileByPath.get("moved/notes.txt")?.id).toBe("one");
+  expect(isPathPrivate("moved/notes.txt")).toBe(true);
+  expect(statements.getFolderByPath.get("moved/child/")?.is_private).toBe(0);
+  expect(isPathPrivate("moved/child/notes.txt")).toBe(false);
+});

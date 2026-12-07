@@ -1,5 +1,6 @@
 import type { RequestHandler } from "@sveltejs/kit";
 import { zipSync } from "fflate";
+import { isRelativeObjectPath } from "$lib/object-path";
 import { statements } from "$lib/db";
 import { getObjectBuffer } from "$lib/r2-server";
 
@@ -60,7 +61,11 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 
   if (allFiles.length === 0) return new Response("No files found", { status: 404 });
 
-  const entries: Record<string, Uint8Array> = {};
+  if (allFiles.some(({ zipPath }) => !isRelativeObjectPath(zipPath) || zipPath.includes(":"))) {
+    return new Response("Invalid archive entry path", { status: 400 });
+  }
+
+  const entries: Record<string, Uint8Array> = Object.create(null);
   await Promise.all(
     allFiles.map(async ({ zipPath, record }) => {
       if (!record || !zipPath) return;

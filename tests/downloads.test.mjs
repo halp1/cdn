@@ -173,3 +173,22 @@ test("the bearer download API signs an attachment with a safe content type", asy
   expect(signed.searchParams.get("response-content-type")).toBe("application/octet-stream");
   expect(signed.searchParams.get("response-content-disposition")).toStartWith("attachment");
 });
+
+test("ZIP export rejects an invalid archive entry before reading any objects", async () => {
+  const { POST } = await import("../src/routes/api/internal/zip/+server.ts");
+  statements.createFile.run("malformed", "notes/.", "", 1, "text/plain");
+  const request = new Request("http://localhost/api/internal/zip", {
+    method: "POST",
+    body: JSON.stringify({ paths: ["notes/"] })
+  });
+  const send = spyOn(S3, "send").mockResolvedValue({
+    Body: [Buffer.from("x")]
+  });
+  try {
+    const response = await POST({ request, locals: { user: { sub: "test", username: "test" } } });
+    expect(response.status).toBe(400);
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    send.mockRestore();
+  }
+});

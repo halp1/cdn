@@ -206,6 +206,7 @@ export interface Statements {
   deleteFileByPath: Database.Statement<[string], void>;
   deleteFileById: Database.Statement<[string], void>;
   moveFile: Database.Statement<[string, string], void>;
+  moveFolderPath: Database.Statement<[string, string], void>;
   moveFilesInFolder: Database.Statement<[string, string, string], void>;
   getFilesInFolder: Database.Statement<[string], FileRecord>;
   getAllFiles: Database.Statement<[], FileRecord>;
@@ -313,6 +314,7 @@ export const statements = {
   deleteFileByPath: db.prepare<[string], void>("DELETE FROM files WHERE path = ?"),
   deleteFileById: db.prepare<[string], void>("DELETE FROM files WHERE id = ?"),
   moveFile: db.prepare<[string, string], void>("UPDATE files SET path = ? WHERE path = ?"),
+  moveFolderPath: db.prepare<[string, string], void>("UPDATE folders SET path = ? WHERE path = ?"),
   moveFilesInFolder: db.prepare<[string, string, string], void>(
     "UPDATE files SET path = ? || substr(path, length(?) + 1) WHERE instr(path, ?) = 1"
   ),
