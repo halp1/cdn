@@ -203,3 +203,17 @@ test("bearer confirmation checks that the expected object exists", async () => {
     send.mockRestore();
   }
 });
+
+test("an anonymous upload URL signs a create-only condition", async () => {
+  const token = "guest";
+  statements.createOneTimeLink.run(token, "inbox", Math.floor(Date.now() / 1000) + 300, 1);
+  const result = await getPresignedUploadUrl({
+    token,
+    filename: "hello.txt",
+    size: 0,
+    fileType: "text/plain"
+  });
+  const signed = new URL(result.uploadUrl).searchParams;
+  expect(signed.get("X-Amz-SignedHeaders").split(";")).toContain("if-none-match");
+  expect(signed.get("X-Amz-SignedHeaders").split(";")).toContain("content-length");
+});

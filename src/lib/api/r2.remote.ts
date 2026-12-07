@@ -133,7 +133,9 @@ export const getUploadUrl = command(
     const existing = statements.getFileByPath.get(storedPath);
     const uploadId = crypto.randomUUID();
     const extension = extractExtension(storedPath);
-    const url = await generateUploadUrl(uploadId, extension, contentType, size);
+    const url = await generateUploadUrl(uploadId, extension, contentType, size, {
+      createOnly: true
+    });
     statements.createBrowserUpload.run(uploadId, storedPath, extension, size, existing?.id ?? null);
     return { url, storedPath, uploadId };
   }

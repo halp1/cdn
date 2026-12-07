@@ -62,7 +62,7 @@ export const generateUploadUrl = async (
   extension: string,
   contentType: string,
   size: number,
-  expiresIn = 3600
+  { expiresIn = 3600, createOnly = false } = {}
 ): Promise<string> =>
   getSignedUrl(
     S3,
@@ -70,7 +70,8 @@ export const generateUploadUrl = async (
       Bucket: R2_BUCKET_NAME,
       Key: buildR2Key(id, extension),
       ContentType: contentType,
-      ContentLength: size
+      ContentLength: size,
+      IfNoneMatch: createOnly ? "*" : undefined
     }),
     { expiresIn }
   );

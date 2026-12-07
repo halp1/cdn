@@ -35,7 +35,10 @@ export const getPresignedUploadUrl = command(
     const extension = extractExtension(sanitizedFilename);
     const expiresIn = Math.min(3600, link.expires_at - Math.floor(Date.now() / 1000));
     if (expiresIn <= 0) error(404, "Invalid or expired upload link");
-    const uploadUrl = await generateUploadUrl(id, extension, fileType, size, expiresIn);
+    const uploadUrl = await generateUploadUrl(id, extension, fileType, size, {
+      expiresIn,
+      createOnly: true
+    });
     const remainingUploads = db
       .transaction(() => {
         const current = statements.getOneTimeLink.get(token);

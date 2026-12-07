@@ -45,6 +45,7 @@
         });
         xhr.open("PUT", result.uploadUrl);
         xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+        xhr.setRequestHeader("If-None-Match", "*");
         xhr.onload = () =>
           xhr.status < 300 ? resolve() : reject(new Error(`Upload failed — status ${xhr.status}`));
         xhr.onerror = () => reject(new Error("Network error during upload"));

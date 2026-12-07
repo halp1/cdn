@@ -331,6 +331,7 @@
           const xhr = new XMLHttpRequest();
           xhr.open("PUT", result.url);
           xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+          xhr.setRequestHeader("If-None-Match", "*");
           xhr.upload.onprogress = (e) => {
             if (e.lengthComputable) uploadingFiles.set(filePath, e.loaded / e.total);
           };
