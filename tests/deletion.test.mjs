@@ -82,3 +82,37 @@ test("a failed WebDAV COPY retains the destination and its privacy setting", asy
     send.mockRestore();
   }
 });
+
+test("WebDAV MOVE preserves private folder markers from the browser", async () => {
+  const { handleMove } = await import("../src/lib/webdav/methods/move.ts");
+  statements.createFolder.run("inbox/");
+  statements.updateFolderPrivate.run(1, "inbox/");
+  statements.createFile.run("one", "inbox/note.txt", "txt", 1, "text/plain");
+  const request = new Request("http://localhost/webdav/inbox", {
+    method: "MOVE",
+    headers: { Destination: "/webdav/old-inbox" }
+  });
+  expect((await handleMove("inbox", request)).status).toBe(201);
+  expect(statements.getFolderByPath.get("old-inbox/")?.is_private).toBe(1);
+  expect(statements.getFileByPath.get("old-inbox/note.txt")?.id).toBe("one");
+});
+
+test("WebDAV MOVE removes the replaced storage object and expiry", async () => {
+  const { handleMove } = await import("../src/lib/webdav/methods/move.ts");
+  statements.createFile.run("source", "source.txt", "txt", 1, "text/plain");
+  statements.createFile.run("dest", "dest.txt", "txt", 1, "text/plain");
+  statements.createExpireTime.run("dest", 42);
+  const request = new Request("http://localhost/webdav/source.txt", {
+    method: "MOVE",
+    headers: { Destination: "/webdav/dest.txt" }
+  });
+  const send = spyOn(S3, "send").mockResolvedValue({});
+  try {
+    expect((await handleMove("source.txt", request)).status).toBe(204);
+    expect(statements.getFileByPath.get("dest.txt")?.id).toBe("source");
+    expect(statements.getExpireTime.get("dest")).toBeFalsy();
+    expect(send.mock.calls.map(([command]) => command.input.Key)).toEqual(["dest.txt"]);
+  } finally {
+    send.mockRestore();
+  }
+});

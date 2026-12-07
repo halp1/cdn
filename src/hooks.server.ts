@@ -1,4 +1,5 @@
 import { getOidc } from "$lib/oidc-client";
+import { isDavPath } from "$lib/webdav/path";
 import { handleWebDAV } from "$lib/webdav/handler";
 import { seedWebDavKeyIfNeeded } from "$lib/api-keys";
 import type { Handle } from "@sveltejs/kit";
@@ -26,7 +27,7 @@ const addCors = (response: Response) => {
 };
 
 export const handle: Handle = async ({ event, resolve }) => {
-  if (event.url.pathname.startsWith("/webdav")) {
+  if (isDavPath(event.url.pathname)) {
     return handleWebDAV(event.request, event.url);
   }
 

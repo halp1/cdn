@@ -1,7 +1,12 @@
+import { isRelativeObjectPath } from "$lib/object-path";
+
 export const DAV_PREFIX = "/webdav";
 
+export const isDavPath = (pathname: string): boolean =>
+  pathname === DAV_PREFIX || pathname.startsWith(DAV_PREFIX + "/");
+
 export const stripDavPrefix = (pathname: string): string => {
-  if (pathname.startsWith(DAV_PREFIX)) {
+  if (isDavPath(pathname)) {
     return pathname.slice(DAV_PREFIX.length) || "/";
   }
   return pathname;
@@ -50,24 +55,13 @@ export const isDirectChildFolder = (parentLogical: string, folderPath: string): 
   return !remainder.includes("/") && remainder.length > 0;
 };
 
-export const parseDestinationHeader = (destination: string, _origin: string): string | null => {
-  let path: string;
+export const parseDestinationHeader = (destination: string, origin: string): string | null => {
   try {
-    const url = new URL(destination);
-    path = url.pathname;
-  } catch {
-    path = destination;
-  }
-
-  if (path.startsWith(DAV_PREFIX)) {
-    path = path.slice(DAV_PREFIX.length);
-  }
-
-  try {
-    path = decodeURIComponent(path);
+    const url = new URL(destination, origin);
+    if (url.origin !== origin || !isDavPath(url.pathname) || url.search || url.hash) return null;
+    const path = toLogicalPath(decodeURIComponent(stripDavPrefix(url.pathname)));
+    return isRelativeObjectPath(path) ? path : null;
   } catch {
     return null;
   }
-
-  return toLogicalPath(path);
 };

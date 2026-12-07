@@ -123,3 +123,12 @@ test("moving a private folder preserves its privacy and metadata", async () => {
   expect(statements.getFolderByPath.get("moved/child/")?.is_private).toBe(0);
   expect(isPathPrivate("moved/child/notes.txt")).toBe(false);
 });
+
+test("WebDAV destinations must resolve to the same origin and route namespace", async () => {
+  const { parseDestinationHeader, stripDavPrefix } = await import("../src/lib/webdav/path.ts");
+  const origin = "http://localhost";
+  expect(parseDestinationHeader("/webdav/docs/caf%C3%A9.txt", origin)).toBe("docs/café.txt");
+  expect(parseDestinationHeader("/not-webdav/note.txt", origin)).toBeNull();
+  expect(parseDestinationHeader("https://example.invalid/webdav/note.txt", origin)).toBeNull();
+  expect(stripDavPrefix("/webdav-backup/note.txt")).toBe("/webdav-backup/note.txt");
+});

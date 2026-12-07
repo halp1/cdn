@@ -42,7 +42,7 @@ export const handleWebDAV = async (request: Request, url: URL): Promise<Response
   const destHeader = request.headers.get("destination");
   const destPath =
     (method === "MOVE" || method === "COPY") && destHeader
-      ? parseDestinationHeader(destHeader, "")
+      ? parseDestinationHeader(destHeader, url.origin)
       : null;
 
   const auth = authenticateWebDav(
@@ -77,7 +77,7 @@ export const handleWebDAV = async (request: Request, url: URL): Promise<Response
       response = handleMkcol(logicalPath);
       break;
     case "MOVE":
-      response = handleMove(logicalPath, request);
+      response = await handleMove(logicalPath, request);
       break;
     case "COPY":
       response = await handleCopy(logicalPath, request);

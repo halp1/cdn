@@ -72,7 +72,7 @@ export const handleCopy = async (logicalPath: string, request: Request): Promise
   if (!destinationHeader) return new Response("Bad Request", { status: 400 });
 
   const overwrite = request.headers.get("overwrite") !== "F";
-  const destPath = parseDestinationHeader(destinationHeader, "");
+  const destPath = parseDestinationHeader(destinationHeader, new URL(request.url).origin);
   if (destPath === null) return new Response("Bad Request", { status: 400 });
   if (destPath === logicalPath) return new Response("Forbidden", { status: 403 });
 
