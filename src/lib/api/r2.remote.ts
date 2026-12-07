@@ -5,10 +5,13 @@ import {
   generateUploadUrl,
   generateDownloadUrl,
   deleteObject,
-  getStorageStats
+  getStorageStats,
+  getObjectMetadata
 } from "$lib/r2-server";
 import type { R2Object } from "$lib/r2-server";
-import { statements, isPathPrivate } from "$lib/db";
+import { db, statements, isPathPrivate } from "$lib/db";
+import { isRelativeObjectPath } from "$lib/object-path";
+import { uploadSizeError } from "$lib/upload-limits";
 import { sanitizeFilename } from "$lib/filename-utils";
 
 const extractExtension = (filename: string): string => {
@@ -112,27 +115,84 @@ export const getUploadUrl = command(
   v.object({
     path: v.string(),
     contentType: v.optional(v.string(), "application/octet-stream"),
-    size: v.optional(v.number(), 0)
+    size: v.number()
   }),
   async ({ path, contentType, size }) => {
     const { locals } = getRequestEvent();
     if (!locals.user) error(401, "Unauthorized");
 
-    const sanitized = sanitizeFilename(path.split("/").pop() ?? path);
-    const dirPrefix = path.includes("/") ? path.slice(0, path.lastIndexOf("/") + 1) : "";
-    const storedPath = dirPrefix + sanitized;
+    const sizeError = uploadSizeError(size);
+    if (sizeError) error(sizeError, "Invalid upload size");
 
+    if (!isRelativeObjectPath(path)) error(400, "Invalid upload path");
+
+    const sanitized = sanitizeFilename(path.split("/").pop() ?? path);
+    const dirPrefix = path.slice(0, path.lastIndexOf("/") + 1);
+    const storedPath = dirPrefix + sanitized;
     const existing = statements.getFileByPath.get(storedPath);
-    if (existing) {
-      await deleteObject(existing.id, existing.extension);
-      statements.deleteFileByPath.run(storedPath);
+    const uploadId = crypto.randomUUID();
+    const extension = extractExtension(storedPath);
+    const url = await generateUploadUrl(uploadId, extension, contentType, size);
+    statements.createBrowserUpload.run(uploadId, storedPath, extension, size, existing?.id ?? null);
+    return { url, storedPath, uploadId };
+  }
+);
+
+export const confirmBrowserUpload = command(
+  v.object({ uploadId: v.string() }),
+  async ({ uploadId }) => {
+    const { locals } = getRequestEvent();
+    if (!locals.user) error(401, "Unauthorized");
+
+    const upload = statements.getBrowserUpload.get(uploadId);
+    if (!upload) {
+      if (statements.getFileById.get(uploadId)) return { success: true };
+      error(404, "Upload not found");
     }
 
-    const id = crypto.randomUUID();
-    const extension = extractExtension(storedPath);
-    statements.createFile.run(id, storedPath, extension, size, contentType);
-    const url = await generateUploadUrl(id, extension, contentType);
-    return { url, storedPath };
+    const metadata = await getObjectMetadata(upload.id, upload.extension).catch(() => {
+      if (statements.getFileById.get(uploadId)) return null;
+      error(409, "Upload has not reached storage");
+    });
+    if (!metadata) return { success: true };
+    if (metadata.ContentLength !== upload.size) error(409, "Upload length does not match");
+
+    const replaced = db
+      .transaction(() => {
+        if (statements.getFileById.get(uploadId)) return;
+        if (!statements.getBrowserUpload.get(uploadId)) error(404, "Upload not found");
+        const existing = statements.getFileByPath.get(upload.path);
+        if ((existing?.id ?? null) !== upload.previous_id) error(409, "File changed during upload");
+        const contentType = metadata.ContentType ?? "application/octet-stream";
+        if (existing) {
+          statements.replaceFileById.run(
+            upload.id,
+            upload.extension,
+            upload.size,
+            contentType,
+            existing.id
+          );
+          statements.updateExpireTimeKey.run(upload.id, existing.id);
+        } else {
+          statements.createFile.run(
+            upload.id,
+            upload.path,
+            upload.extension,
+            upload.size,
+            contentType
+          );
+        }
+        statements.deleteBrowserUpload.run(uploadId);
+        return existing;
+      })
+      .immediate();
+
+    if (replaced) {
+      await deleteObject(replaced.id, replaced.extension).catch((err) => {
+        console.error("Failed to remove replaced object", replaced.id, err);
+      });
+    }
+    return { success: true };
   }
 );
 

@@ -1,17 +1,20 @@
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { S3, R2_BUCKET_NAME } from "../r2";
 import { statements } from "$lib/db";
+import { uploadSizeError } from "$lib/upload-limits";
 import { sanitizeFilename } from "$lib/filename-utils";
 
 export const handlePut = async (logicalPath: string, request: Request): Promise<Response> => {
   if (!logicalPath) return new Response("Forbidden", { status: 403 });
 
   const contentLengthHeader = request.headers.get("content-length");
-  const contentLength = contentLengthHeader != null ? parseInt(contentLengthHeader, 10) : null;
-
-  if (contentLength === null) {
+  if (contentLengthHeader === null) {
     return new Response("Length Required", { status: 411 });
   }
+
+  const contentLength = /^\d+$/.test(contentLengthHeader) ? Number(contentLengthHeader) : NaN;
+  const sizeError = uploadSizeError(contentLength);
+  if (sizeError) return new Response("Invalid upload size", { status: sizeError });
 
   const segments = logicalPath.split("/");
   const rawFilename = segments.pop()!;

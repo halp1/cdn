@@ -4,7 +4,8 @@ import {
   DeleteObjectCommand,
   PutObjectCommand,
   CopyObjectCommand,
-  GetObjectCommand
+  GetObjectCommand,
+  HeadObjectCommand
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import {
@@ -58,16 +59,19 @@ export const buildR2Key = (id: string, extension?: string): string =>
 export const generateUploadUrl = async (
   id: string,
   extension: string,
-  contentType: string
+  contentType: string,
+  size: number,
+  expiresIn = 3600
 ): Promise<string> =>
   getSignedUrl(
     S3,
     new PutObjectCommand({
       Bucket: R2_BUCKET_NAME,
       Key: buildR2Key(id, extension),
-      ContentType: contentType
+      ContentType: contentType,
+      ContentLength: size
     }),
-    { expiresIn: 3600 }
+    { expiresIn }
   );
 
 export const generateDownloadUrl = async (
@@ -89,6 +93,9 @@ export const generateDownloadUrl = async (
     }),
     { expiresIn: 3600 }
   );
+
+export const getObjectMetadata = (id: string, extension: string) =>
+  S3.send(new HeadObjectCommand({ Bucket: R2_BUCKET_NAME, Key: buildR2Key(id, extension) }));
 
 export const getObjectBuffer = async (id: string, extension: string): Promise<Buffer> => {
   const result = await S3.send(

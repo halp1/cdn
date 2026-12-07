@@ -30,6 +30,7 @@
     moveObjectCommand,
     moveFolderCommand,
     getUploadUrl,
+    confirmBrowserUpload,
     createFolderCommand,
     deleteFolderCommand,
     getDownloadUrl,
@@ -338,6 +339,7 @@
           xhr.onerror = () => reject(new Error("Network error"));
           xhr.send(file);
         });
+        await confirmBrowserUpload({ uploadId: result.uploadId });
       } catch (e) {
         notifications.error(e instanceof Error ? e.message : "Upload failed");
       } finally {

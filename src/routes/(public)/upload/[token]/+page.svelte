@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { PageData } from "./$types";
-  import { getPresignedUploadUrl, confirmUpload } from "$lib/api/upload.remote";
+  import { getPresignedUploadUrl } from "$lib/api/upload.remote";
   import { Upload, CheckCircle, XCircle, Loader } from "@lucide/svelte";
   import { formatFileSize } from "$lib/utils";
 
@@ -36,6 +36,8 @@
         size: file.size
       });
 
+      remainingUploads = result.remainingUploads;
+
       await new Promise<void>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhr.upload.addEventListener("progress", (e) => {
@@ -49,9 +51,6 @@
         xhr.send(file);
       });
 
-      await confirmUpload({ token: data.token });
-
-      remainingUploads = Math.max(0, remainingUploads - 1);
       done = true;
     } catch (e) {
       errorMsg = e instanceof Error ? e.message : "Upload failed";

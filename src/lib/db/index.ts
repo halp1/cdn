@@ -36,6 +36,14 @@ if (globalThis.__db) {
   globalThis.__db = db;
 }
 
+interface BrowserUpload {
+  id: string;
+  path: string;
+  extension: string;
+  size: number;
+  previous_id: string | null;
+}
+
 db.exec(`
 	CREATE TABLE IF NOT EXISTS folders (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -88,6 +96,15 @@ db.exec(`
 	);
 
 	CREATE INDEX IF NOT EXISTS idx_files_path ON files (path);
+
+	CREATE TABLE IF NOT EXISTS browser_uploads (
+		id TEXT PRIMARY KEY,
+		path TEXT NOT NULL,
+		extension TEXT NOT NULL,
+		size INTEGER NOT NULL,
+		previous_id TEXT,
+		expires_at INTEGER NOT NULL
+	);
 
 	CREATE TABLE IF NOT EXISTS oauth_tokens (
 		provider TEXT PRIMARY KEY,
@@ -177,6 +194,11 @@ export interface Statements {
   updateApiKeyLastUsed: Database.Statement<[number], void>;
   deactivateApiKey: Database.Statement<[number], void>;
   deleteApiKey: Database.Statement<[number], void>;
+
+  createBrowserUpload: Database.Statement<[string, string, string, number, string | null], void>;
+  getBrowserUpload: Database.Statement<[string], BrowserUpload | undefined>;
+  deleteBrowserUpload: Database.Statement<[string], void>;
+  replaceFileById: Database.Statement<[string, string, number, string, string], void>;
 
   createFile: Database.Statement<[string, string, string, number, string], void>;
   getFileByPath: Database.Statement<[string], FileRecord | undefined>;
@@ -270,6 +292,17 @@ export const statements = {
   ),
   deactivateApiKey: db.prepare<[number], void>("UPDATE api_keys SET is_active = 0 WHERE id = ?"),
   deleteApiKey: db.prepare<[number], void>("DELETE FROM api_keys WHERE id = ?"),
+
+  createBrowserUpload: db.prepare<[string, string, string, number, string | null], void>(
+    "INSERT INTO browser_uploads (id, path, extension, size, previous_id, expires_at) VALUES (?, ?, ?, ?, ?, strftime('%s', 'now') + 7200)"
+  ),
+  getBrowserUpload: db.prepare<[string], BrowserUpload>(
+    "SELECT * FROM browser_uploads WHERE id = ? AND expires_at > strftime('%s', 'now')"
+  ),
+  deleteBrowserUpload: db.prepare<[string], void>("DELETE FROM browser_uploads WHERE id = ?"),
+  replaceFileById: db.prepare<[string, string, number, string, string], void>(
+    "UPDATE files SET id = ?, extension = ?, size = ?, content_type = ?, created_at = strftime('%s', 'now') WHERE id = ?"
+  ),
 
   createFile: db.prepare<[string, string, string, number, string], void>(
     "INSERT INTO files (id, path, extension, size, content_type) VALUES (?, ?, ?, ?, ?)"
