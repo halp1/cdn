@@ -7,7 +7,34 @@ import {
   needsSandbox,
   safeInlineType
 } from "$lib/download-headers";
-import { buildR2Key, getObjectMetadata, getStorageStatus, S3 } from "$lib/r2-server";
+import {
+  buildR2Key,
+  generateDownloadUrl,
+  getObjectMetadata,
+  getStorageStatus,
+  S3
+} from "$lib/r2-server";
+
+const DIRECT_DOWNLOAD_MIN_BYTES = 1024 ** 3;
+
+// Presigned URLs are GET-only and cannot carry a CSP, so sandboxed types are sent as attachments.
+export const directDownload = async (
+  file: FileRecord,
+  request: Request
+): Promise<Response | null> => {
+  if (request.method !== "GET" || file.size <= DIRECT_DOWNLOAD_MIN_BYTES) return null;
+  const inlineType = safeInlineType(file.content_type);
+  const url = await generateDownloadUrl(
+    file.id,
+    file.extension,
+    file.path.split("/").pop() || "download",
+    inlineType && !needsSandbox(inlineType) ? inlineType : null
+  );
+  return new Response(null, {
+    status: 302,
+    headers: { Location: url, "Cache-Control": "private, no-store" }
+  });
+};
 
 export const serveObject = async (file: FileRecord, request: Request): Promise<Response> => {
   const headOnly = request.method === "HEAD";

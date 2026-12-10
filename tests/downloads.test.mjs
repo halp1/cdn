@@ -71,6 +71,40 @@ test("public URLs render HTML and SVG sandboxed and download other active types"
   }
 });
 
+test("public files over 1 GiB redirect GETs to a signed R2 URL", async () => {
+  const size = 1024 ** 3 + 1;
+  statements.createFile.run("movie", "movie.mp4", "mp4", size, "video/mp4");
+  statements.createFile.run("page", "page.html", "html", size, "text/html");
+  statements.createFile.run("edge", "edge.mp4", "mp4", 1024 ** 3, "video/mp4");
+  const send = spyOn(S3, "send").mockResolvedValue({ ContentLength: 1, Body: objectBody("x") });
+  try {
+    const signed = async (path) => {
+      const response = await publicFile(path);
+      expect(response.status).toBe(302);
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      return new URL(response.headers.get("location")).searchParams;
+    };
+    const movie = await signed("movie.mp4");
+    expect(movie.get("response-content-type")).toBe("video/mp4");
+    expect(movie.get("response-content-disposition")).toStartWith("inline");
+    const page = await signed("page.html");
+    expect(page.get("response-content-type")).toBe("application/octet-stream");
+    expect(page.get("response-content-disposition")).toStartWith("attachment");
+    expect(send).not.toHaveBeenCalled();
+
+    expect((await publicFile("edge.mp4")).status).toBe(200);
+    const head = await getObject({
+      params: { path: "movie.mp4" },
+      locals: { user: null },
+      setHeaders: () => {},
+      request: new Request("http://localhost/obj/movie.mp4", { method: "HEAD" })
+    });
+    expect(head.status).toBe(200);
+  } finally {
+    send.mockRestore();
+  }
+});
+
 test("public routes accept a percent sign that SvelteKit already decoded", async () => {
   statements.createFile.run("percent", "100%.txt", "txt", 1, "text/plain");
   const send = spyOn(S3, "send").mockResolvedValue({ ContentLength: 1, Body: objectBody("x") });

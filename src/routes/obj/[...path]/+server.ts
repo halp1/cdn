@@ -1,6 +1,6 @@
 import { error } from "@sveltejs/kit";
 import { statements, isPathPrivate } from "$lib/db";
-import { serveObject } from "$lib/object-response";
+import { directDownload, serveObject } from "$lib/object-response";
 import type { RequestHandler } from "./$types";
 
 export const GET: RequestHandler = async ({ params, locals, request, setHeaders }) => {
@@ -14,7 +14,7 @@ export const GET: RequestHandler = async ({ params, locals, request, setHeaders 
 
   const file = statements.getFileByPath.get(path);
   if (!file) error(404, "File not found");
-  return serveObject(file, request);
+  return (await directDownload(file, request)) ?? serveObject(file, request);
 };
 
 export const HEAD = GET;

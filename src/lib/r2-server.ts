@@ -79,15 +79,19 @@ export const generateUploadUrl = async (
 export const generateDownloadUrl = async (
   id: string,
   extension: string,
-  filename: string
+  filename: string,
+  inlineType: string | null = null
 ): Promise<string> =>
   getSignedUrl(
     S3,
     new GetObjectCommand({
       Bucket: R2_BUCKET_NAME,
       Key: buildR2Key(id, extension),
-      ResponseContentDisposition: contentDisposition("attachment", filename),
-      ResponseContentType: "application/octet-stream",
+      ResponseContentDisposition: contentDisposition(
+        inlineType ? "inline" : "attachment",
+        filename
+      ),
+      ResponseContentType: inlineType ?? "application/octet-stream",
       ResponseCacheControl: "private, no-store"
     }),
     { expiresIn: 3600 }
