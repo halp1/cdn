@@ -1,7 +1,12 @@
 import { GetObjectCommand, type GetObjectCommandOutput } from "@aws-sdk/client-s3";
 import { R2_BUCKET_NAME } from "$env/static/private";
 import type { FileRecord } from "$lib/db/types";
-import { contentDisposition, safeInlineType } from "$lib/download-headers";
+import {
+  contentDisposition,
+  INLINE_SANDBOX_POLICY,
+  needsSandbox,
+  safeInlineType
+} from "$lib/download-headers";
 import { buildR2Key, getObjectMetadata, getStorageStatus, S3 } from "$lib/r2-server";
 
 export const serveObject = async (file: FileRecord, request: Request): Promise<Response> => {
@@ -56,6 +61,9 @@ export const serveObject = async (file: FileRecord, request: Request): Promise<R
     "Content-Disposition",
     contentDisposition(inlineType ? "inline" : "attachment", filename)
   );
+  if (inlineType && needsSandbox(inlineType)) {
+    headers.set("Content-Security-Policy", INLINE_SANDBOX_POLICY);
+  }
   if (result.ContentLength != null) headers.set("Content-Length", String(result.ContentLength));
   if (result.ETag) headers.set("ETag", result.ETag);
   if (result.LastModified) headers.set("Last-Modified", result.LastModified.toUTCString());

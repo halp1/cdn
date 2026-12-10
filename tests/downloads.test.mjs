@@ -29,21 +29,30 @@ const davFile = (method, headers = {}) => {
 
 const objectBody = (text) => ({ transformToWebStream: () => new Response(text).body });
 
-test("public URLs force HTML and SVG into inert downloads, even with a .txt name", async () => {
+test("public URLs render HTML and SVG sandboxed and download other active types", async () => {
   const send = spyOn(S3, "send").mockResolvedValue({
     ContentLength: 12,
     Body: objectBody("<p>hello</p>")
   });
+  const cases = [
+    ["text/html; charset=utf-8", "text/html", "inline"],
+    ["image/svg+xml", "image/svg+xml", "inline"],
+    ["application/xhtml+xml", "application/octet-stream", "attachment"],
+    ["text/javascript", "application/octet-stream", "attachment"]
+  ];
   try {
-    for (const [index, type] of ["text/html; charset=utf-8", "image/svg+xml"].entries()) {
+    for (const [index, [stored, served, disposition]] of cases.entries()) {
       const id = `object-${index}`;
       const name = `${id}.txt`;
-      statements.createFile.run(id, name, "txt", 12, type);
+      statements.createFile.run(id, name, "txt", 12, stored);
       const response = await publicFile(name);
       expect(response.status).toBe(200);
       expect(response.headers.get("x-content-type-options")).toBe("nosniff");
-      expect(response.headers.get("content-type")).toBe("application/octet-stream");
-      expect(response.headers.get("content-disposition")).toStartWith("attachment");
+      expect(response.headers.get("content-type")).toBe(served);
+      expect(response.headers.get("content-disposition")).toStartWith(disposition);
+      expect(response.headers.get("content-security-policy")).toBe(
+        disposition === "inline" ? "sandbox" : null
+      );
       expect(await response.text()).toBe("<p>hello</p>");
     }
     send.mockResolvedValueOnce({
@@ -55,6 +64,7 @@ test("public URLs force HTML and SVG into inert downloads, even with a .txt name
     const image = await publicFile("sample.png");
     expect(image.headers.get("content-type")).toBe("image/png");
     expect(image.headers.get("content-disposition")).toStartWith("inline");
+    expect(image.headers.get("content-security-policy")).toBeNull();
     await image.body.cancel();
   } finally {
     send.mockRestore();
@@ -86,10 +96,10 @@ test("private downloads require a session and prohibit shared caching", async ()
   }
 });
 
-test("WebDAV sends uploaded HTML as an inert attachment", async () => {
-  statements.createFile.run("sample", "sample.txt", "txt", 12, "text/html");
+test("WebDAV sends uploaded XHTML as an inert attachment", async () => {
+  statements.createFile.run("sample", "sample.txt", "txt", 12, "application/xhtml+xml");
   const send = spyOn(S3, "send").mockResolvedValue({
-    ContentType: "text/html",
+    ContentType: "application/xhtml+xml",
     ContentLength: 12,
     Body: objectBody("<p>hello</p>")
   });
